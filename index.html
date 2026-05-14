@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Executive Performance Dashboard</title>
+    
+    <!-- นำเข้า Tailwind CSS เพื่อจัดการความสวยงาม -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- นำเข้า React และ ReactDOM แบบ Standalone -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- นำเข้า Babel เพื่อแปลงโค้ด JSX ให้เบราว์เซอร์เข้าใจ -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- นำเข้าไลบรารีเสริมที่ Recharts ต้องการเพื่อแก้บั๊ก ForwardRef -->
+    <script src="https://unpkg.com/react-is@18.2.0/umd/react-is.production.min.js"></script>
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    
+    <!-- นำเข้า Recharts สำหรับวาดกราฟ (ล็อกเวอร์ชัน 2.1.9 เพื่อความเสถียรสำหรับ UMD) -->
+    <script src="https://unpkg.com/recharts@2.1.9/umd/Recharts.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        /* ปรับแต่ง Scrollbar ให้ดูสะอาดตา */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState } = React;
+        const {
+            ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
+            ResponsiveContainer, BarChart, PieChart, Pie, Cell
+        } = window.Recharts;
+
+        // --- สร้าง Icons (SVG) เพื่อให้เปิดไฟล์เดี่ยวๆ ได้โดยไม่ต้องมี Bundler ---
+        const TrendingUpIcon = ({ size = 24, className = '' }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline><polyline points="16 7 22 7 22 13"></polyline></svg>
+        );
+        const TrendingDownIcon = ({ size = 24, className = '' }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"></polyline><polyline points="16 17 22 17 22 11"></polyline></svg>
+        );
+        const AlertTriangleIcon = ({ size = 24, className = '' }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"></path><line x1="12" x2="12" y1="9" y2="13"></line><line x1="12" x2="12.01" y1="17" y2="17"></line></svg>
+        );
+        const AlertCircleIcon = ({ size = 24, className = '' }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+        );
+        const UploadIcon = ({ size = 24, className = '' }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg>
+        );
+        const FilterIcon = ({ size = 24, className = '' }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+        );
+        const InfoIcon = ({ size = 24, className = '' }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        );
+
+        function App() {
+            const [viewMode, setViewMode] = useState('YTD');
+
+            // --- Initial Data ---
+            const initialData = {
+                kpi: {
+                    revMTDLabel: 'MTD', revMTDTarget: 0, revMTDActual: 0, revMTDAchieve: '-', revMTDStatus: '',
+                    revYTDLabel: 'YTD', revYTDTarget: 0, revYTDActual: 0, revYTDAchieve: '-', revYTDStatus: '',
+                    gpOverallTarget: 0, gpOverallActual: 0, gpOverallAchieve: '-', gpOverallStatus: '',
+                    npOverallTarget: 0, npOverallActual: 0, npOverallAchieve: '-', npOverallStatus: '',
+                    arTarget: 0, arActual: 0, arAchieve: '-', arStatus: ''
+                },
+                yearlyRevenue: [
+                    { year: '2003', Actual: 0.5 }, { year: '2004', Actual: 5.6 }, { year: '2005', Actual: 6.3 },
+                    { year: '2006', Actual: 6.5 }, { year: '2007', Actual: 11 }, { year: '2008', Actual: 6 },
+                    { year: '2009', Actual: 26 }, { year: '2010', Actual: 25 }, { year: '2011', Actual: 36 },
+                    { year: '2012', Actual: 50 }, { year: '2013', Actual: 54 }, { year: '2014', Actual: 279 },
+                    { year: '2015', Actual: 148 }, { year: '2016', Actual: 94 }, { year: '2017', Actual: 122 },
+                    { year: '2018', Actual: 193 }, { year: '2019', Actual: 168 }, { year: '2020', Actual: 182 },
+                    { year: '2021', Actual: 147 }, { year: '2022', Actual: 146 }, { year: '2023', Actual: 221 },
+                    { year: '2024', Actual: 197 }, { year: '2025', Actual: 266 },
+                ],
+                expenseChartData: [
+                    { name: 'Expense - MTD', Estimate: 0, Actual: 0 },
+                    { name: 'Expense - YTD', Estimate: 0, Actual: 0 }
+                ],
+                monthly: [
+                    { name: 'Jan', Target: null, Actual: null },
+                    { name: 'Feb', Target: null, Actual: null },
+                    { name: 'Mar', Target: null, Actual: null },
+                    { name: 'Apr', Target: null, Actual: null },
+                    { name: 'May', Target: null, Actual: null },
+                    { name: 'Jun', Target: null, Actual: null },
+                    { name: 'Jul', Target: null, Actual: null },
+                    { name: 'Aug', Target: null, Actual: null },
+                    { name: 'Sep', Target: null, Actual: null },
+                    { name: 'Oct', Target: null, Actual: null },
+                    { name: 'Nov', Target: null, Actual: null },
+                    { name: 'Dec', Target: null, Actual: null },
+                ],
+                revenueDept: [
+                    { name: 'Sales Dept', Target: 0, Actual: 0, Variance: '-' },
+                    { name: 'Service Dept', Target: 0, Actual: 0, Variance: '-' },
+                    { name: 'Other / Gain', Target: 0, Actual: 0, Variance: '-' },
+                ],
+                arBreakdown: [
+                    { name: 'Current (Not yet due)', value: 0, ratio: '0%', color: '#10B981' },
+                    { name: '1 - 30 Days', value: 0, ratio: '0%', color: '#3B82F6' },
+                    { name: '31 - 60 Days', value: 0, ratio: '0%', color: '#FBBF24' },
+                    { name: '61 - 90 Days', value: 0, ratio: '0%', color: '#F97316' },
+                    { name: 'Over 90 Days', value: 0, ratio: '0%', color: '#EF4444' },
+                ],
+                arWatchlist: [] 
+            };
+
+            const [data, setData] = useState(initialData);
+
+            // --- CSV Parser Function ---
+            const handleFileUpload = (event) => {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const text = e.target.result;
+                    parseCSV(text);
+                };
+                reader.readAsText(file);
+                event.target.value = null; 
+            };
+
+            const splitCSVRow = (str) => {
+                const arr = [];
+                let insideQuote = false;
+                let currentWord = '';
+                for (let i = 0; i < str.length; i++) {
+                    if (str[i] === '"') {
+                        insideQuote = !insideQuote;
+                    } else if (str[i] === ',' && !insideQuote) {
+                        arr.push(currentWord.trim());
+                        currentWord = '';
+                    } else {
+                        currentWord += str[i];
+                    }
+                }
+                arr.push(currentWord.trim());
+                return arr;
+            };
+
+            const parseCSV = (csvText) => {
+                const lines = csvText.split(/\r?\n/);
+                let currentSection = 0;
+
+                const newKpiData = { ...data.kpi };
+                const newExpenseChartData = [];
+                const newMonthlyData = [];
+                const newRevenueDeptData = [];
+                const newArBreakdown = [];
+                const newArWatchlist = [];
+
+                const parseVal = (str) => {
+                    if (!str) return 0;
+                    const cleanStr = str.replace(/"/g, '').replace(/,/g, '').replace(/</g, '').replace(/>/g, '').replace(/%/g, '').trim();
+                    if (cleanStr === '-' || cleanStr === '') return 0;
+                    const parsed = parseFloat(cleanStr);
+                    return isNaN(parsed) ? 0 : parsed;
+                };
+
+                for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i];
+                    if (!line.trim()) continue;
+                    const cols = splitCSVRow(line);
+
+                    if (!cols[0] || cols[0].trim() === '') continue;
+
+                    const firstColLower = cols[0].replace(/"/g, '').toLowerCase().trim();
+
+                    if (firstColLower === 'overall' || firstColLower.includes('executive')) { currentSection = 1; continue; }
+                    if (firstColLower.includes('monthly budget')) { currentSection = 2; continue; }
+                    if (firstColLower.includes('revenue by department')) { currentSection = 3; continue; }
+                    if (firstColLower.includes('a/r aging breakdown') || firstColLower.includes('a/r aging') || firstColLower.includes('aging category')) { currentSection = 4; continue; }
+                    if (firstColLower.includes('critical a/r') || firstColLower.includes('watchlist') || firstColLower.includes('watch list')) { currentSection = 5; continue; }
+                    if (firstColLower.includes('expense budget')) { currentSection = 6; continue; }
+
+                    if (
+                        firstColLower === 'metrics' || 
+                        firstColLower === 'metric' || 
+                        firstColLower === 'month' || 
+                        firstColLower === 'department' || 
+                        firstColLower === 'aging category' || 
+                        firstColLower.includes('customer name') ||
+                        firstColLower === 'customer'
+                    ) continue;
+
+                    if (currentSection === 1 && cols.length >= 3) {
+                        const rawMetric = cols[0].replace(/"/g, '').trim();
+                        let tVal = parseVal(cols[1]);
+                        let aVal = parseVal(cols[2]);
+                        let achieve = cols.length > 3 && cols[3] ? cols[3].replace(/"/g, '').trim() : '-';
+                        let statusStr = cols.length > 4 && cols[4] ? cols[4].replace(/"/g, '').trim() : '';
+
+                        let tMB = tVal;
+                        let aMB = aVal;
+                        if (Math.abs(tVal) > 10000) tMB = tVal / 1000000;
+                        if (Math.abs(aVal) > 10000) aMB = aVal / 1000000;
+
+                        if (firstColLower.includes('mtd')) {
+                            newKpiData.revMTDLabel = rawMetric.replace('Revenue – ', '').trim();
+                            newKpiData.revMTDTarget = tMB;
+                            newKpiData.revMTDActual = aMB;
+                            newKpiData.revMTDAchieve = achieve;
+                            newKpiData.revMTDStatus = statusStr;
+                        } else if (firstColLower.includes('ytd')) {
+                            newKpiData.revYTDLabel = rawMetric.replace('Revenue – ', '').trim();
+                            newKpiData.revYTDTarget = tMB;
+                            newKpiData.revYTDActual = aMB;
+                            newKpiData.revYTDAchieve = achieve;
+                            newKpiData.revYTDStatus = statusStr;
+                        } else if (firstColLower.includes('gp margin')) {
+                            newKpiData.gpOverallTarget = tMB;
+                            newKpiData.gpOverallActual = aMB;
+                            newKpiData.gpOverallAchieve = achieve;
+                            newKpiData.gpOverallStatus = statusStr;
+                        } else if (firstColLower.includes('net profit')) {
+                            newKpiData.npOverallTarget = tMB;
+                            newKpiData.npOverallActual = aMB;
+                            newKpiData.npOverallAchieve = achieve;
+                            newKpiData.npOverallStatus = statusStr;
+                        } else if (firstColLower.includes('a/r over 60') || firstColLower.includes('a/r over60')) {
+                            newKpiData.arTarget = tMB;
+                            newKpiData.arActual = aMB;
+                            newKpiData.arAchieve = achieve;
+                            newKpiData.arStatus = statusStr;
+                        }
+                    } 
+                    else if (currentSection === 2 && cols.length >= 2) {
+                        const month = cols[0].replace(/"/g, '').trim();
+                        if (month) {
+                            const targetVal = cols[1] ? parseVal(cols[1]) : null;
+                            const actualVal = cols[2] ? parseVal(cols[2]) : null;
+                            newMonthlyData.push({
+                                name: month,
+                                Target: targetVal === 0 && !cols[1].includes('0') ? null : targetVal,
+                                Actual: actualVal === 0 && !cols[2].includes('0') ? null : actualVal 
+                            });
+                        }
+                    } 
+                    else if (currentSection === 3 && cols.length >= 3) {
+                        const dept = cols[0].replace(/"/g, '').trim();
+                        if (dept && !dept.toLowerCase().includes('overall') && !dept.toLowerCase().includes('total')) {
+                            let tVal = parseVal(cols[1]);
+                            let aVal = parseVal(cols[2]);
+
+                            let shortName = dept.replace('Department', 'Dept').trim();
+                            if (shortName.toLowerCase().includes('other')) shortName = 'Other / Gain';
+
+                            newRevenueDeptData.push({
+                                name: shortName,
+                                Target: tVal,
+                                Actual: aVal,
+                                Variance: cols[3] ? cols[3].replace(/"/g, '') : '' 
+                            });
+                        }
+                    }
+                    else if (currentSection === 4 && cols.length >= 2) {
+                        const category = cols[0].replace(/"/g, '').trim();
+                        if (category && !category.toLowerCase().includes('overall') && !category.toLowerCase().includes('total') && category !== '') {
+                            let val = parseVal(cols[1]); 
+                            let ratioStr = cols.length > 2 && cols[2] ? cols[2].replace(/"/g, '').trim() : ''; 
+                            
+                            if (val > 10000) val = val / 1000000;
+
+                            let color = '#10B981'; 
+                            const catLower = category.toLowerCase();
+                            if (catLower.includes('1-30') || catLower.includes('1 - 30')) color = '#3B82F6'; 
+                            else if (catLower.includes('31-60') || catLower.includes('31 - 60')) color = '#FBBF24'; 
+                            else if (catLower.includes('61-90') || catLower.includes('61 - 90')) color = '#F97316'; 
+                            else if (catLower.includes('over 90') || catLower.includes('> 90') || catLower.includes('over90')) color = '#EF4444'; 
+                            
+                            newArBreakdown.push({ 
+                                name: category, 
+                                value: parseFloat(val.toFixed(2)), 
+                                ratio: ratioStr,
+                                color 
+                            });
+                        }
+                    }
+                    else if (currentSection === 5 && cols.length >= 2) {
+                        const name = cols[0].replace(/"/g, '').trim();
+                        if (name && !name.toLowerCase().includes('total') && name !== '') {
+                            let total = parseVal(cols[1]); 
+                            let d61 = cols.length > 2 ? parseVal(cols[2]) : 0; 
+                            let d90 = cols.length > 3 ? parseVal(cols[3]) : 0; 
+                            
+                            if (total > 10000) total = total / 1000000;
+                            if (d61 > 10000) d61 = d61 / 1000000;
+                            if (d90 > 10000) d90 = d90 / 1000000;
+                            
+                            newArWatchlist.push({ 
+                                id: name, 
+                                name: name, 
+                                total: parseFloat(total.toFixed(2)), 
+                                d61_90: parseFloat(d61.toFixed(2)), 
+                                d90_plus: parseFloat(d90.toFixed(2)) 
+                            });
+                        }
+                    }
+                    else if (currentSection === 6 && cols.length >= 3) {
+                        const metric = cols[0].replace(/"/g, '').trim();
+                        if (metric && !metric.toLowerCase().includes('total') && metric !== '') {
+                            let tVal = parseVal(cols[1]); 
+                            let aVal = parseVal(cols[2]); 
+                            
+                            if (Math.abs(tVal) > 10000) tVal = tVal / 1000000;
+                            if (Math.abs(aVal) > 10000) aVal = aVal / 1000000;
+
+                            newExpenseChartData.push({ 
+                                name: metric, 
+                                Estimate: parseFloat(tVal.toFixed(2)), 
+                                Actual: parseFloat(aVal.toFixed(2)) 
+                            });
+                        }
+                    }
+                }
+
+                setData({
+                    kpi: newKpiData,
+                    expenseChartData: newExpenseChartData.length > 0 ? newExpenseChartData : initialData.expenseChartData,
+                    monthly: newMonthlyData.length > 0 ? newMonthlyData : initialData.monthly,
+                    revenueDept: newRevenueDeptData.length > 0 ? newRevenueDeptData : initialData.revenueDept,
+                    arBreakdown: newArBreakdown.length > 0 ? newArBreakdown : initialData.arBreakdown,
+                    arWatchlist: newArWatchlist.length > 0 ? newArWatchlist : initialData.arWatchlist,
+                    yearlyRevenue: initialData.yearlyRevenue
+                });
+            };
+
+            const formatMB = (value) => `${parseFloat(value).toFixed(2)} MB`;
+            
+            const getTrafficLightData = (statusStr, actual, target, reverse = false) => {
+                if (statusStr) {
+                    const s = statusStr.toLowerCase();
+                    if (s.includes('green') || s.includes('over target')) return { emoji: '🟢', colorClass: 'text-emerald-700 bg-emerald-100', icon: TrendingUpIcon };
+                    if (s.includes('pale yellow') || s.includes('less than target')) return { emoji: '🟡', colorClass: 'text-lime-700 bg-lime-100', icon: TrendingDownIcon };
+                    if (s.includes('yellow') || s.includes('monitoring')) return { emoji: '🟠', colorClass: 'text-amber-600 bg-amber-100', icon: AlertTriangleIcon };
+                    if (s.includes('red') || s.includes('exceeding')) return { emoji: '🔴', colorClass: 'text-red-700 bg-red-100', icon: AlertCircleIcon };
+                }
+                
+                if (actual === 0 && target === 0) {
+                    return { emoji: '⚪', colorClass: 'text-slate-500 bg-slate-100', icon: AlertCircleIcon };
+                }
+
+                if (reverse) {
+                    if (actual <= target) return { emoji: '🟢', colorClass: 'text-emerald-700 bg-emerald-100', icon: TrendingDownIcon };
+                    if (actual <= target * 1.5) return { emoji: '🟡', colorClass: 'text-amber-600 bg-amber-100', icon: AlertTriangleIcon };
+                    return { emoji: '🔴', colorClass: 'text-red-700 bg-red-100', icon: AlertCircleIcon };
+                } else {
+                    if (actual >= target) return { emoji: '🟢', colorClass: 'text-emerald-700 bg-emerald-100', icon: TrendingUpIcon };
+                    if (actual >= target * 0.8) return { emoji: '🟡', colorClass: 'text-lime-700 bg-lime-100', icon: TrendingDownIcon };
+                    return { emoji: '🔴', colorClass: 'text-red-700 bg-red-100', icon: AlertCircleIcon };
+                }
+            };
+
+            const getAchieveBadgeStyle = (achieveStr) => {
+                if (!achieveStr || achieveStr === '-') {
+                    return { colorClass: 'text-slate-500 bg-slate-100 border border-slate-200', icon: null };
+                }
+                
+                const val = parseFloat(achieveStr.replace(/[^0-9.-]/g, ''));
+                if (isNaN(val)) return { colorClass: 'text-slate-500 bg-slate-100 border border-slate-200', icon: null };
+
+                if (val > 0) {
+                    return { colorClass: 'text-emerald-700 bg-emerald-100 border border-emerald-300', icon: TrendingUpIcon };
+                } else {
+                    return { colorClass: 'text-red-700 bg-red-100 border border-red-300', icon: TrendingDownIcon };
+                }
+            };
+
+            const formatFlexibleYAxis = (value) => {
+                if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
+                if (value >= 1000) return `${(value / 1000).toFixed(0)}k`;
+                return value;
+            };
+
+            const CustomYearlyTooltip = ({ active, payload, label }) => {
+                if (active && payload && payload.length) {
+                    const chartData = payload[0].payload;
+                    return (
+                        <div className="bg-white p-3 border border-slate-200 rounded-lg shadow-sm">
+                            <p className="font-bold text-slate-800 mb-1">Year: {label}</p>
+                            <p className="text-sm text-slate-600 flex items-center">
+                                <span className="inline-block w-3 h-3 rounded-full bg-[#38BDF8] mr-2"></span>
+                                Sales: {chartData.Actual} MB
+                            </p>
+                        </div>
+                    );
+                }
+                return null;
+            };
+
+            // Tooltip ใหม่เพื่อให้โชว์ข้อมูลกล่องเดียวตอนชี้
+            const CustomSingleExpenseTooltip = ({ active, payload }) => {
+                if (active && payload && payload.length) {
+                    const chartData = payload[0].payload;
+                    const formatCurrency = (val) => {
+                        if (val === null || val === undefined) return '-';
+                        return new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(val);
+                    };
+
+                    return (
+                        <div className="bg-white p-3 border border-slate-200 rounded-lg shadow-sm">
+                            <p className="font-bold text-slate-800 mb-2">{viewMode === 'MTD' ? 'Expense - MTD' : 'Expense - YTD'}</p>
+                            <p className="text-sm text-slate-600 flex items-center">
+                                <span className="inline-block w-3 h-3 rounded-full mr-2" style={{ backgroundColor: chartData.fill }}></span>
+                                {chartData.name}: {formatCurrency(chartData.value)} MB
+                            </p>
+                        </div>
+                    );
+                }
+                return null;
+            };
+
+            const CustomRevenueTooltip = ({ active, payload, label }) => {
+                if (active && payload && payload.length) {
+                    const chartData = payload[0].payload;
+                    const formatCurrency = (val) => {
+                        if (val === null || val === undefined) return '-';
+                        return new Intl.NumberFormat('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(val);
+                    };
+                    return (
+                        <div className="bg-white p-3 border border-slate-200 rounded-lg shadow-sm">
+                            <p className="font-bold text-slate-800 mb-1">{label}</p>
+                            <p className="text-sm text-slate-600 flex items-center">
+                                <span className="inline-block w-3 h-3 rounded-full bg-[#94A3B8] mr-2"></span>
+                                Target: {formatCurrency(chartData.Target)}
+                            </p>
+                            <p className="text-sm text-slate-600 flex items-center mt-1">
+                                <span className="inline-block w-3 h-3 rounded-full bg-[#8B5CF6] mr-2"></span>
+                                Actual: {formatCurrency(chartData.Actual)}
+                            </p>
+                            {chartData.Variance && (
+                                <p className={`text-sm font-semibold mt-2 pt-2 border-t border-slate-100 ${chartData.Variance.includes('-') ? 'text-red-600' : 'text-emerald-600'}`}>
+                                    Variance: {chartData.Variance}
+                                </p>
+                            )}
+                        </div>
+                    );
+                }
+                return null;
+            };
+
+            const isYTD = viewMode === 'YTD';
+            const mainRevActual = isYTD ? data.kpi.revYTDActual : data.kpi.revMTDActual;
+            const mainRevTarget = isYTD ? data.kpi.revYTDTarget : data.kpi.revMTDTarget;
+            const mainRevAchieve = isYTD ? data.kpi.revYTDAchieve : data.kpi.revMTDAchieve;
+            const mainRevStatus = isYTD ? data.kpi.revYTDStatus : data.kpi.revMTDStatus;
+            const mainLabel = isYTD ? (data.kpi.revYTDLabel || 'YTD Revenue') : (data.kpi.revMTDLabel || 'MTD Revenue');
+
+            const totalOutstanding = data.arBreakdown.reduce((sum, item) => sum + item.value, 0);
+            const totalCriticalDue = data.arWatchlist.reduce((sum, item) => sum + item.total, 0);
+            const totalD61_90 = data.arWatchlist.reduce((sum, item) => sum + item.d61_90, 0);
+            const totalD90Plus = data.arWatchlist.reduce((sum, item) => sum + item.d90_plus, 0);
+
+            const styleRev = getTrafficLightData(mainRevStatus, mainRevActual, mainRevTarget);
+            const styleGP = getTrafficLightData(data.kpi.gpOverallStatus, data.kpi.gpOverallActual, data.kpi.gpOverallTarget);
+            const styleNP = getTrafficLightData(data.kpi.npOverallStatus, data.kpi.npOverallActual, data.kpi.npOverallTarget);
+            const styleAR = getTrafficLightData(data.kpi.arStatus, data.kpi.arActual, data.kpi.arTarget, true);
+
+            const badgeRev = getAchieveBadgeStyle(mainRevAchieve);
+            const badgeGP = getAchieveBadgeStyle(data.kpi.gpOverallAchieve);
+            const badgeNP = getAchieveBadgeStyle(data.kpi.npOverallAchieve);
+
+            // กรองและแปลงข้อมูล Expense ให้แยกกราฟ Estimate และ Actual เพื่อกระจายตัวสวยงามบนแกน X
+            const activeExpense = data.expenseChartData.find(item => item.name.includes(viewMode));
+            const expenseDisplayData = activeExpense ? [
+                { 
+                    name: 'Estimate', 
+                    value: activeExpense.Estimate, 
+                    fill: viewMode === 'MTD' ? '#FBBF24' : '#F472B6' 
+                },
+                { 
+                    name: 'Actual', 
+                    value: activeExpense.Actual, 
+                    fill: viewMode === 'MTD' ? '#F97316' : '#EF4444' 
+                }
+            ] : [];
+
+            const hasData = data.kpi.revMTDActual !== 0 || data.kpi.revMTDTarget !== 0;
+
+            return (
+                <div className="min-h-screen bg-slate-100 p-6 font-sans">
+                    {/* Header */}
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 gap-4">
+                        <div>
+                            <h1 className="text-2xl font-bold text-slate-800">Executive Performance Dashboard</h1>
+                            <p className="text-sm text-slate-500 mt-1">Focus: Revenue, Profitability, and A/R Aging</p>
+                        </div>
+                        
+                        <div className="text-right flex flex-wrap gap-3 items-center">
+                            {/* Filter Dropdown */}
+                            <div className="flex items-center space-x-2 bg-white px-3 py-2 rounded-md shadow-sm border border-slate-200">
+                                <FilterIcon size={16} className="text-slate-500" />
+                                <select 
+                                    value={viewMode} 
+                                    onChange={(e) => setViewMode(e.target.value)}
+                                    className="text-sm font-semibold text-slate-700 bg-transparent border-none focus:ring-0 outline-none cursor-pointer"
+                                >
+                                    <option value="MTD">View: Current Month (MTD)</option>
+                                    <option value="YTD">View: Yearly (YTD)</option>
+                                </select>
+                            </div>
+
+                            {/* Upload Button */}
+                            <label className="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md shadow-sm text-sm font-semibold flex items-center transition-colors">
+                                <UploadIcon size={16} className="mr-2" /> Upload CSV
+                                <input type="file" accept=".csv" className="hidden" onChange={handleFileUpload} />
+                            </label>
+                        </div>
+                    </div>
+
+                    {!hasData && (
+                        <div className="bg-blue-50 border-l-4 border-blue-500 p-4 mb-6 rounded shadow-sm">
+                            <div className="flex items-center">
+                                <InfoIcon size={20} className="text-blue-500 mr-2" />
+                                <p className="text-blue-700 text-sm font-medium">Please upload a CSV file to view the dashboard data.</p>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Row 1: Executive Summary KPI Cards */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
+                        {/* Card 1: Revenue Performance */}
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                            <div className="flex justify-between items-start">
+                                <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Revenue Performance</h2>
+                                <div className="flex space-x-1 text-lg">
+                                    <span title="Status">{styleRev.emoji}</span>
+                                </div>
+                            </div>
+                            <div className="mt-4 flex flex-col justify-between h-full">
+                                <div>
+                                    <p className="text-xs text-slate-400 mb-1">{mainLabel}</p>
+                                    <h3 className="text-3xl font-bold text-slate-800">{mainRevActual.toFixed(2)} <span className="text-sm font-normal">MB</span></h3>
+                                    <div className={`mt-2 flex items-center text-sm font-semibold inline-flex px-2 py-1 rounded ${badgeRev.colorClass}`}>
+                                        {badgeRev.icon && <badgeRev.icon size={14} className="mr-1" />}
+                                        Achieve: {mainRevAchieve}
+                                    </div>
+                                </div>
+                                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
+                                    <p className="text-xs text-slate-500">Target:</p>
+                                    <p className="text-sm font-bold text-slate-700">{mainRevTarget.toFixed(2)} MB</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Card 2: GP Amount */}
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                            <div className="flex justify-between items-start">
+                                <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Overall Gross Profit</h2>
+                                <span className="text-lg">{styleGP.emoji}</span>
+                            </div>
+                            <div className="mt-4 flex flex-col justify-between h-full">
+                                <div>
+                                    <h3 className="text-3xl font-bold text-slate-800">{data.kpi.gpOverallActual.toFixed(2)} <span className="text-sm font-normal">MB</span></h3>
+                                    <div className={`mt-2 flex items-center text-sm font-semibold inline-flex px-2 py-1 rounded ${badgeGP.colorClass}`}>
+                                        {badgeGP.icon && <badgeGP.icon size={14} className="mr-1" />}
+                                        Achieve: {data.kpi.gpOverallAchieve}
+                                    </div>
+                                </div>
+                                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
+                                    <p className="text-xs text-slate-500">Target:</p>
+                                    <p className="text-sm font-bold text-slate-700">{data.kpi.gpOverallTarget.toFixed(2)} MB</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Card 3: Net Profit */}
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                            <div className="flex justify-between items-start">
+                                <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Overall Net Profit</h2>
+                                <span className="text-lg">{styleNP.emoji}</span>
+                            </div>
+                            <div className="mt-4 flex flex-col justify-between h-full">
+                                <div>
+                                    <h3 className="text-3xl font-bold text-slate-800">{data.kpi.npOverallActual.toFixed(2)} <span className="text-sm font-normal">MB</span></h3>
+                                    <div className={`mt-2 flex items-center text-sm font-semibold inline-flex px-2 py-1 rounded ${badgeNP.colorClass}`}>
+                                        {badgeNP.icon && <badgeNP.icon size={14} className="mr-1" />}
+                                        Achieve: {data.kpi.npOverallAchieve}
+                                    </div>
+                                </div>
+                                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
+                                    <p className="text-xs text-slate-500">Target:</p>
+                                    <p className="text-sm font-bold text-slate-700">{data.kpi.npOverallTarget.toFixed(2)} MB</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Card 4: A/R Aging (ไม่มีกรอบ Achieve) */}
+                        <div className={`bg-white rounded-xl shadow-sm border p-5 flex flex-col justify-between relative overflow-hidden ${data.kpi.arActual > data.kpi.arTarget && data.kpi.arTarget !== 0 ? 'border-red-200' : 'border-slate-200'}`}>
+                            <div className={`absolute top-0 left-0 w-1 h-full ${data.kpi.arActual > data.kpi.arTarget && data.kpi.arTarget !== 0 ? 'bg-red-500' : 'bg-slate-300'}`}></div>
+                            <div className="flex justify-between items-start pl-2">
+                                <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">A/R Over 60 Days</h2>
+                                <span className="text-lg">{getTrafficLightData(data.kpi.arStatus, data.kpi.arActual, data.kpi.arTarget, true).emoji}</span>
+                            </div>
+                            <div className="mt-4 pl-2 flex flex-col justify-between h-full">
+                                <div>
+                                    <h3 className={`text-3xl font-bold ${data.kpi.arActual > data.kpi.arTarget && data.kpi.arTarget !== 0 ? 'text-red-600' : 'text-slate-800'}`}>
+                                        {data.kpi.arActual.toFixed(2)} <span className="text-sm font-normal">MB</span>
+                                    </h3>
+                                </div>
+                                <div className="mt-4 pt-3 border-t border-slate-100 flex justify-between items-center">
+                                    <p className="text-xs text-slate-500">Target (Acceptable):</p>
+                                    <p className="text-sm font-bold text-slate-700">{data.kpi.arTarget !== 0 ? `< ${data.kpi.arTarget.toFixed(2)} MB` : '-'}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Row 2: Yearly Sales Chart (2003 - 2025) */}
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 mb-6">
+                        <h2 className="text-md font-bold text-slate-800 mb-4">Overall Sales (2003 - 2025)</h2>
+                        <div className="h-72">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={data.yearlyRevenue} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                                    <XAxis dataKey="year" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748B' }} angle={-45} textAnchor="end" />
+                                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} tickFormatter={formatFlexibleYAxis} />
+                                    <Tooltip content={<CustomYearlyTooltip />} cursor={{ fill: '#F1F5F9' }} />
+                                    <Bar dataKey="Actual" fill="#38BDF8" radius={[4, 4, 0, 0]} />
+                                </BarChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+
+                    {/* Row 3: Performance Charts (Expense & Revenue Dept) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                        {/* Expense MTD vs YTD Chart (กางออก 2 แท่งบน XAxis) */}
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                            <h2 className="text-md font-bold text-slate-800 mb-4">Expense Budget & Actual ({viewMode})</h2>
+                            <div className="h-64">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={expenseDisplayData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                                        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#64748B', fontWeight: 600 }} />
+                                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} tickFormatter={formatFlexibleYAxis} />
+                                        <Tooltip content={<CustomSingleExpenseTooltip />} cursor={{ fill: '#F1F5F9' }} />
+                                        {/* ใช้ bar เดียวที่ผูกกับข้อมูล value และดึงสี fill ตรงๆ จากข้อมูล */}
+                                        <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={100}>
+                                            {expenseDisplayData.map((entry, index) => (
+                                                <Cell key={`cell-expense-${index}`} fill={entry.fill} />
+                                            ))}
+                                        </Bar>
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+
+                        {/* Revenue by Dept Chart */}
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                            <h2 className="text-md font-bold text-slate-800 mb-4">Revenue by Department</h2>
+                            <div className="h-64">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <BarChart data={data.revenueDept} margin={{ top: 10, right: 10, left: 10, bottom: 0 }}>
+                                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                                        <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
+                                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} tickFormatter={formatFlexibleYAxis} />
+                                        <Tooltip content={<CustomRevenueTooltip />} cursor={{ fill: '#F1F5F9' }} />
+                                        <Legend iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
+                                        <Bar dataKey="Target" fill="#94A3B8" radius={[4, 4, 0, 0]} barSize={40} />
+                                        <Bar dataKey="Actual" fill="#8B5CF6" radius={[4, 4, 0, 0]} barSize={40} />
+                                    </BarChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Row 4: Budget vs Achieve Chart (Full Width) */}
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 mb-6">
+                        <h2 className="text-md font-bold text-slate-800 mb-4">Monthly Budget vs. Achieve (MB)</h2>
+                        <div className="h-72">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <ComposedChart data={data.monthly} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                                    {/* เพิ่ม interval={0} เข้าไปตรง XAxis เพื่อบังคับโชว์ทุกเดือน */}
+                                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} interval={0} />
+                                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
+                                    <Tooltip 
+                                        contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                                        formatter={(value) => [`${value} MB`]}
+                                    />
+                                    <Legend iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
+                                    <Bar dataKey="Actual" fill="#3B82F6" radius={[4, 4, 0, 0]} barSize={30} />
+                                    <Line type="monotone" dataKey="Target" stroke="#10B981" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} connectNulls={false} />
+                                </ComposedChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+
+                    {/* Row 5: Financial Health (A/R) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                        {/* A/R Breakdown */}
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 col-span-2">
+                            <h2 className="text-md font-bold text-slate-800 mb-2">A/R Aging Breakdown</h2>
+                            <p className="text-xs text-slate-500 mb-4">Total Outstanding: {formatMB(totalOutstanding)}</p>
+                            <div className="h-56 relative flex items-center justify-center">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <PieChart>
+                                        <Pie
+                                            data={data.arBreakdown}
+                                            cx="50%"
+                                            cy="50%"
+                                            innerRadius={45}
+                                            outerRadius={80}
+                                            paddingAngle={2}
+                                            dataKey="value"
+                                            label={({ cx, cy, midAngle, innerRadius, outerRadius, value, payload }) => {
+                                                if (value === 0 || !payload.ratio) return null;
+                                                const RADIAN = Math.PI / 180;
+                                                const radius = outerRadius + 15;
+                                                const x = cx + radius * Math.cos(-midAngle * RADIAN);
+                                                const y = cy + radius * Math.sin(-midAngle * RADIAN);
+                                                return (
+                                                    <text x={x} y={y} fill={payload.color} textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" className="text-xs font-bold">
+                                                        {payload.ratio}
+                                                    </text>
+                                                );
+                                            }}
+                                            labelLine={true}
+                                        >
+                                            {data.arBreakdown.map((entry, index) => (
+                                                <Cell key={`cell-${index}`} fill={entry.color} />
+                                            ))}
+                                        </Pie>
+                                        <Tooltip formatter={(value) => [`${value} MB`, 'Amount']} />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                            </div>
+                            <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+                                {data.arBreakdown.map((item, index) => (
+                                    <div key={index} className="flex items-center">
+                                        <div className="w-3 h-3 rounded-full mr-2 min-w-[12px]" style={{ backgroundColor: item.color }}></div>
+                                        <span className="text-slate-600 truncate" title={item.name}>{item.name} ({item.value}M)</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Watchlist Table */}
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 col-span-3 overflow-hidden flex flex-col">
+                            <div className="flex justify-between items-center mb-4">
+                                <h2 className="text-md font-bold text-slate-800">Critical A/R Watchlist</h2>
+                                <span className="text-xs font-semibold bg-red-100 text-red-700 px-2 py-1 rounded-full flex items-center">
+                                    🔴 Action Required
+                                </span>
+                            </div>
+                            
+                            <div className="overflow-x-auto flex-1">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-200">
+                                        <tr>
+                                            <th className="px-4 py-3 font-semibold">Customer Name</th>
+                                            <th className="px-4 py-3 font-semibold text-right">Total Due</th>
+                                            <th className="px-4 py-3 font-semibold text-right">61-90 Days</th>
+                                            <th className="px-4 py-3 font-semibold text-right">Over 90 Days</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {data.arWatchlist.map((customer) => (
+                                            <tr key={customer.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors">
+                                                <td className="px-4 py-3 font-medium text-slate-800">{customer.name}</td>
+                                                <td className="px-4 py-3 text-right font-semibold text-slate-600">{formatMB(customer.total)}</td>
+                                                <td className="px-4 py-3 text-right">
+                                                    {customer.d61_90 > 0 ? (
+                                                        <span className="inline-flex items-center font-bold text-yellow-600">
+                                                            🟡 {formatMB(customer.d61_90)}
+                                                        </span>
+                                                    ) : '-'}
+                                                </td>
+                                                <td className="px-4 py-3 text-right">
+                                                    {customer.d90_plus > 0 ? (
+                                                        <span className="inline-flex items-center font-bold text-red-600 bg-red-50 px-2 py-1 rounded">
+                                                            🔴 {formatMB(customer.d90_plus)}
+                                                        </span>
+                                                    ) : '-'}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        {/* Total Row */}
+                                        <tr className="bg-slate-50 border-t-2 border-slate-200 font-bold">
+                                            <td className="px-4 py-3 text-slate-800">Total Critical A/R</td>
+                                            <td className="px-4 py-3 text-right text-slate-800">{formatMB(totalCriticalDue)}</td>
+                                            <td className="px-4 py-3 text-right text-yellow-600">
+                                                {totalD61_90 > 0 ? `🟡 ${formatMB(totalD61_90)}` : '-'}
+                                            </td>
+                                            <td className="px-4 py-3 text-right text-red-600">
+                                                {totalD90Plus > 0 ? `🔴 ${formatMB(totalD90Plus)}` : '-'}
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
