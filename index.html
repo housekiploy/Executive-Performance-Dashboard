@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Executive Performance Dashboard</title>
     
+    <!-- สร้าง Environment ชั่วคราวเพื่อป้องกัน Error จากไลบรารีที่มองหา process.env -->
+    <script>window.process = { env: { NODE_ENV: 'production' } };</script>
+
     <!-- นำเข้า Tailwind CSS เพื่อจัดการความสวยงาม -->
     <script src="https://cdn.tailwindcss.com"></script>
     
@@ -12,8 +15,8 @@
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     
-    <!-- นำเข้า Babel เพื่อแปลงโค้ด JSX ให้เบราว์เซอร์เข้าใจ -->
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- นำเข้า Babel เพื่อแปลงโค้ด JSX ให้เบราว์เซอร์เข้าใจ (ล็อกเวอร์ชันเพื่อความเสถียร) -->
+    <script src="https://unpkg.com/@babel/standalone@7.23.9/babel.min.js"></script>
     
     <!-- นำเข้าไลบรารีเสริมที่ Recharts ต้องการเพื่อแก้บั๊ก ForwardRef -->
     <script src="https://unpkg.com/react-is@18.2.0/umd/react-is.production.min.js"></script>
@@ -34,7 +37,8 @@
 <body>
     <div id="root"></div>
 
-    <script type="text/babel">
+    <!-- ใส่ data-type="module" เพื่อแก้ปัญหา Babel Cannot use import statement outside a module -->
+    <script type="text/babel" data-type="module">
         const { useState } = React;
         const {
             ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -336,7 +340,7 @@
                     revenueDept: newRevenueDeptData.length > 0 ? newRevenueDeptData : initialData.revenueDept,
                     arBreakdown: newArBreakdown.length > 0 ? newArBreakdown : initialData.arBreakdown,
                     arWatchlist: newArWatchlist.length > 0 ? newArWatchlist : initialData.arWatchlist,
-                    yearlyRevenue: initialData.yearlyRevenue
+                    yearlyRevenue: initialData.yearlyRevenue 
                 });
             };
 
@@ -403,7 +407,6 @@
                 return null;
             };
 
-            // Tooltip ใหม่เพื่อให้โชว์ข้อมูลกล่องเดียวตอนชี้
             const CustomSingleExpenseTooltip = ({ active, payload }) => {
                 if (active && payload && payload.length) {
                     const chartData = payload[0].payload;
@@ -475,7 +478,6 @@
             const badgeGP = getAchieveBadgeStyle(data.kpi.gpOverallAchieve);
             const badgeNP = getAchieveBadgeStyle(data.kpi.npOverallAchieve);
 
-            // กรองและแปลงข้อมูล Expense ให้แยกกราฟ Estimate และ Actual เพื่อกระจายตัวสวยงามบนแกน X
             const activeExpense = data.expenseChartData.find(item => item.name.includes(viewMode));
             const expenseDisplayData = activeExpense ? [
                 { 
@@ -600,7 +602,7 @@
                             </div>
                         </div>
 
-                        {/* Card 4: A/R Aging (ไม่มีกรอบ Achieve) */}
+                        {/* Card 4: A/R Aging */}
                         <div className={`bg-white rounded-xl shadow-sm border p-5 flex flex-col justify-between relative overflow-hidden ${data.kpi.arActual > data.kpi.arTarget && data.kpi.arTarget !== 0 ? 'border-red-200' : 'border-slate-200'}`}>
                             <div className={`absolute top-0 left-0 w-1 h-full ${data.kpi.arActual > data.kpi.arTarget && data.kpi.arTarget !== 0 ? 'bg-red-500' : 'bg-slate-300'}`}></div>
                             <div className="flex justify-between items-start pl-2">
@@ -639,7 +641,7 @@
 
                     {/* Row 3: Performance Charts (Expense & Revenue Dept) */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                        {/* Expense MTD vs YTD Chart (กางออก 2 แท่งบน XAxis) */}
+                        {/* Expense MTD vs YTD Chart */}
                         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                             <h2 className="text-md font-bold text-slate-800 mb-4">Expense Budget & Actual ({viewMode})</h2>
                             <div className="h-64">
@@ -649,7 +651,6 @@
                                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#64748B', fontWeight: 600 }} />
                                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} tickFormatter={formatFlexibleYAxis} />
                                         <Tooltip content={<CustomSingleExpenseTooltip />} cursor={{ fill: '#F1F5F9' }} />
-                                        {/* ใช้ bar เดียวที่ผูกกับข้อมูล value และดึงสี fill ตรงๆ จากข้อมูล */}
                                         <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={100}>
                                             {expenseDisplayData.map((entry, index) => (
                                                 <Cell key={`cell-expense-${index}`} fill={entry.fill} />
@@ -679,14 +680,13 @@
                         </div>
                     </div>
 
-                    {/* Row 4: Budget vs Achieve Chart (Full Width) */}
+                    {/* Row 4: Budget vs Achieve Chart */}
                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 mb-6">
                         <h2 className="text-md font-bold text-slate-800 mb-4">Monthly Budget vs. Achieve (MB)</h2>
                         <div className="h-72">
                             <ResponsiveContainer width="100%" height="100%">
                                 <ComposedChart data={data.monthly} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                                    {/* เพิ่ม interval={0} เข้าไปตรง XAxis เพื่อบังคับโชว์ทุกเดือน */}
                                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} interval={0} />
                                     <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
                                     <Tooltip 
