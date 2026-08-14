@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Executive Performance Dashboard</title>
     
+    <!-- สร้าง Environment ชั่วคราวเพื่อป้องกัน Error จากไลบรารีที่มองหา process.env -->
+    <script>window.process = { env: { NODE_ENV: 'production' } };</script>
+
     <!-- นำเข้า Tailwind CSS เพื่อจัดการความสวยงาม -->
     <script src="https://cdn.tailwindcss.com"></script>
     
@@ -34,7 +37,8 @@
 <body>
     <div id="root"></div>
 
-    <script type="text/babel">
+    <!-- ใส่ data-type="module" เพื่อแก้ปัญหา Babel Cannot use import statement outside a module -->
+    <script type="text/babel" data-type="module">
         const { useState } = React;
         const {
             ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
@@ -242,12 +246,16 @@
                     else if (currentSection === 2 && cols.length >= 2) {
                         const month = cols[0].replace(/"/g, '').trim();
                         if (month) {
-                            const targetVal = cols[1] ? parseVal(cols[1]) : null;
-                            const actualVal = cols[2] ? parseVal(cols[2]) : null;
+                            let targetVal = cols[1] ? parseVal(cols[1]) : null;
+                            let actualVal = cols[2] ? parseVal(cols[2]) : null;
+                            
+                            if (targetVal !== null && Math.abs(targetVal) > 10000) targetVal = targetVal / 1000000;
+                            if (actualVal !== null && Math.abs(actualVal) > 10000) actualVal = actualVal / 1000000;
+
                             newMonthlyData.push({
                                 name: month,
-                                Target: targetVal === 0 && !cols[1].includes('0') ? null : targetVal,
-                                Actual: actualVal === 0 && !cols[2].includes('0') ? null : actualVal 
+                                Target: targetVal === 0 && !cols[1].includes('0') ? null : parseFloat(targetVal?.toFixed(2)),
+                                Actual: actualVal === 0 && !cols[2].includes('0') ? null : parseFloat(actualVal?.toFixed(2)) 
                             });
                         }
                     } 
@@ -268,14 +276,13 @@
                             });
                         }
                     }
+                    // Section 4: A/R Breakdown (แก้ไขให้เก็บค่าดิบเป็น THB และรองรับค่าติดลบ)
                     else if (currentSection === 4 && cols.length >= 2) {
                         const category = cols[0].replace(/"/g, '').trim();
                         if (category && !category.toLowerCase().includes('overall') && !category.toLowerCase().includes('total') && category !== '') {
-                            let val = parseVal(cols[1]); 
+                            let val = parseVal(cols[1]); // เก็บค่าดิบเป็น THB
                             let ratioStr = cols.length > 2 && cols[2] ? cols[2].replace(/"/g, '').trim() : ''; 
                             
-                            if (val > 10000) val = val / 1000000;
-
                             let color = '#10B981'; 
                             const catLower = category.toLowerCase();
                             if (catLower.includes('1-30') || catLower.includes('1 - 30')) color = '#3B82F6'; 
@@ -285,12 +292,14 @@
                             
                             newArBreakdown.push({ 
                                 name: category, 
-                                value: parseFloat(val.toFixed(2)), 
+                                value: Math.abs(val), // ใช้ค่าบวกในการวาดพื้นที่ Pie Chart เสมอ
+                                rawValue: val,        // เก็บค่าติดลบจริงไว้ใช้คำนวณ
                                 ratio: ratioStr,
                                 color 
                             });
                         }
                     }
+                    // Section 5: Watchlist (แก้ไขให้เก็บค่าดิบเป็น THB ไม่ต้องหารล้านก่อน)
                     else if (currentSection === 5 && cols.length >= 2) {
                         const name = cols[0].replace(/"/g, '').trim();
                         if (name && !name.toLowerCase().includes('total') && name !== '') {
@@ -298,19 +307,16 @@
                             let d61 = cols.length > 2 ? parseVal(cols[2]) : 0; 
                             let d90 = cols.length > 3 ? parseVal(cols[3]) : 0; 
                             
-                            if (total > 10000) total = total / 1000000;
-                            if (d61 > 10000) d61 = d61 / 1000000;
-                            if (d90 > 10000) d90 = d90 / 1000000;
-                            
                             newArWatchlist.push({ 
                                 id: name, 
                                 name: name, 
-                                total: parseFloat(total.toFixed(2)), 
-                                d61_90: parseFloat(d61.toFixed(2)), 
-                                d90_plus: parseFloat(d90.toFixed(2)) 
+                                total: total, 
+                                d61_90: d61, 
+                                d90_plus: d90 
                             });
                         }
                     }
+                    // Section 6: Expense MTD/YTD
                     else if (currentSection === 6 && cols.length >= 3) {
                         const metric = cols[0].replace(/"/g, '').trim();
                         if (metric && !metric.toLowerCase().includes('total') && metric !== '') {
@@ -338,6 +344,19 @@
                     arWatchlist: newArWatchlist.length > 0 ? newArWatchlist : initialData.arWatchlist,
                     yearlyRevenue: initialData.yearlyRevenue
                 });
+            };
+
+            // สร้าง Smart Formatter เพื่อแยก MB และ THB อัตโนมัติ
+            const formatCurrency = (value) => {
+                if (value === 0 || value == null || isNaN(value)) return '-';
+                const absVal = Math.abs(value);
+                const sign = value < 0 ? '-' : '';
+                
+                if (absVal >= 1000000) {
+                    return `${sign}${(absVal / 1000000).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} MB`;
+                } else {
+                    return `${sign}${absVal.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} THB`;
+                }
             };
 
             const formatMB = (value) => `${parseFloat(value).toFixed(2)} MB`;
@@ -460,7 +479,8 @@
             const mainRevStatus = isYTD ? data.kpi.revYTDStatus : data.kpi.revMTDStatus;
             const mainLabel = isYTD ? (data.kpi.revYTDLabel || 'YTD Revenue') : (data.kpi.revMTDLabel || 'MTD Revenue');
 
-            const totalOutstanding = data.arBreakdown.reduce((sum, item) => sum + item.value, 0);
+            // แก้ไขการดึงผลรวมให้ใช้ rawValue (ค่าดิบที่มีทั้งบวกและลบ) ในการคำนวณ
+            const totalOutstanding = data.arBreakdown.reduce((sum, item) => sum + (item.rawValue !== undefined ? item.rawValue : item.value), 0);
             const totalCriticalDue = data.arWatchlist.reduce((sum, item) => sum + item.total, 0);
             const totalD61_90 = data.arWatchlist.reduce((sum, item) => sum + item.d61_90, 0);
             const totalD90Plus = data.arWatchlist.reduce((sum, item) => sum + item.d90_plus, 0);
@@ -598,12 +618,12 @@
                             </div>
                         </div>
 
-                        {/* Card 4: A/R Aging (ไม่มีกรอบ Achieve) */}
+                        {/* Card 4: A/R Aging */}
                         <div className={`bg-white rounded-xl shadow-sm border p-5 flex flex-col justify-between relative overflow-hidden ${data.kpi.arActual > data.kpi.arTarget && data.kpi.arTarget !== 0 ? 'border-red-200' : 'border-slate-200'}`}>
                             <div className={`absolute top-0 left-0 w-1 h-full ${data.kpi.arActual > data.kpi.arTarget && data.kpi.arTarget !== 0 ? 'bg-red-500' : 'bg-slate-300'}`}></div>
                             <div className="flex justify-between items-start pl-2">
                                 <h2 className="text-sm font-bold text-slate-500 uppercase tracking-wider">A/R Over 60 Days</h2>
-                                <span className="text-lg">{getTrafficLightData(data.kpi.arStatus, data.kpi.arActual, data.kpi.arTarget, true).emoji}</span>
+                                <span className="text-lg">{styleAR.emoji}</span>
                             </div>
                             <div className="mt-4 pl-2 flex flex-col justify-between h-full">
                                 <div>
@@ -637,7 +657,7 @@
 
                     {/* Row 3: Performance Charts (Expense & Revenue Dept) */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                        {/* Expense MTD vs YTD Chart (กางออก 2 แท่งบน XAxis) */}
+                        {/* Expense MTD vs YTD Chart */}
                         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
                             <h2 className="text-md font-bold text-slate-800 mb-4">Expense Budget & Actual ({viewMode})</h2>
                             <div className="h-64">
@@ -647,7 +667,6 @@
                                         <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 13, fill: '#64748B', fontWeight: 600 }} />
                                         <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} tickFormatter={formatFlexibleYAxis} />
                                         <Tooltip content={<CustomSingleExpenseTooltip />} cursor={{ fill: '#F1F5F9' }} />
-                                        {/* ใช้ bar เดียวที่ผูกกับข้อมูล value และดึงสี fill ตรงๆ จากข้อมูล */}
                                         <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={100}>
                                             {expenseDisplayData.map((entry, index) => (
                                                 <Cell key={`cell-expense-${index}`} fill={entry.fill} />
@@ -684,7 +703,6 @@
                             <ResponsiveContainer width="100%" height="100%">
                                 <ComposedChart data={data.monthly} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                                    {/* เพิ่ม interval={0} เข้าไปตรง XAxis เพื่อบังคับโชว์ทุกเดือน */}
                                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} interval={0} />
                                     <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
                                     <Tooltip 
@@ -704,7 +722,7 @@
                         {/* A/R Breakdown */}
                         <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 col-span-2">
                             <h2 className="text-md font-bold text-slate-800 mb-2">A/R Aging Breakdown</h2>
-                            <p className="text-xs text-slate-500 mb-4">Total Outstanding: {formatMB(totalOutstanding)}</p>
+                            <p className="text-xs text-slate-500 mb-4">Total Outstanding: {formatCurrency(totalOutstanding)}</p>
                             <div className="h-56 relative flex items-center justify-center">
                                 <ResponsiveContainer width="100%" height="100%">
                                     <PieChart>
@@ -734,7 +752,7 @@
                                                 <Cell key={`cell-${index}`} fill={entry.color} />
                                             ))}
                                         </Pie>
-                                        <Tooltip formatter={(value) => [`${value} MB`, 'Amount']} />
+                                        <Tooltip formatter={(value, name, props) => [formatCurrency(props.payload.rawValue || value), 'Amount']} />
                                     </PieChart>
                                 </ResponsiveContainer>
                             </div>
@@ -742,7 +760,9 @@
                                 {data.arBreakdown.map((item, index) => (
                                     <div key={index} className="flex items-center">
                                         <div className="w-3 h-3 rounded-full mr-2 min-w-[12px]" style={{ backgroundColor: item.color }}></div>
-                                        <span className="text-slate-600 truncate" title={item.name}>{item.name} ({item.value}M)</span>
+                                        <span className="text-slate-600 truncate" title={item.name}>
+                                            {item.name} ({formatCurrency(item.rawValue !== undefined ? item.rawValue : item.value)})
+                                        </span>
                                     </div>
                                 ))}
                             </div>
@@ -771,18 +791,18 @@
                                         {data.arWatchlist.map((customer) => (
                                             <tr key={customer.id} className="border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors">
                                                 <td className="px-4 py-3 font-medium text-slate-800">{customer.name}</td>
-                                                <td className="px-4 py-3 text-right font-semibold text-slate-600">{formatMB(customer.total)}</td>
+                                                <td className="px-4 py-3 text-right font-semibold text-slate-600">{formatCurrency(customer.total)}</td>
                                                 <td className="px-4 py-3 text-right">
                                                     {customer.d61_90 > 0 ? (
                                                         <span className="inline-flex items-center font-bold text-yellow-600">
-                                                            🟡 {formatMB(customer.d61_90)}
+                                                            🟡 {formatCurrency(customer.d61_90)}
                                                         </span>
                                                     ) : '-'}
                                                 </td>
                                                 <td className="px-4 py-3 text-right">
                                                     {customer.d90_plus > 0 ? (
                                                         <span className="inline-flex items-center font-bold text-red-600 bg-red-50 px-2 py-1 rounded">
-                                                            🔴 {formatMB(customer.d90_plus)}
+                                                            🔴 {formatCurrency(customer.d90_plus)}
                                                         </span>
                                                     ) : '-'}
                                                 </td>
@@ -791,12 +811,12 @@
                                         {/* Total Row */}
                                         <tr className="bg-slate-50 border-t-2 border-slate-200 font-bold">
                                             <td className="px-4 py-3 text-slate-800">Total Critical A/R</td>
-                                            <td className="px-4 py-3 text-right text-slate-800">{formatMB(totalCriticalDue)}</td>
+                                            <td className="px-4 py-3 text-right text-slate-800">{formatCurrency(totalCriticalDue)}</td>
                                             <td className="px-4 py-3 text-right text-yellow-600">
-                                                {totalD61_90 > 0 ? `🟡 ${formatMB(totalD61_90)}` : '-'}
+                                                {totalD61_90 > 0 ? `🟡 ${formatCurrency(totalD61_90)}` : '-'}
                                             </td>
                                             <td className="px-4 py-3 text-right text-red-600">
-                                                {totalD90Plus > 0 ? `🔴 ${formatMB(totalD90Plus)}` : '-'}
+                                                {totalD90Plus > 0 ? `🔴 ${formatCurrency(totalD90Plus)}` : '-'}
                                             </td>
                                         </tr>
                                     </tbody>
